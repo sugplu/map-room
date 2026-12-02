@@ -4,13 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Map Room by Dominares</title>
-<meta name="description" content="Pick a state, county and city. Map Room pulls the live public map and plan databases for that place, shows them on one map, and tells you when they change.">
+<meta name="description" content="Pick your county or city and get its public maps in one place: parcels, zoning, general plan, flood, permits and historic maps. Links to official public sources.">
 <meta name="author" content="Dominares">
 <meta name="publisher" content="Dominares">
 <meta name="theme-color" content="#14213d">
-<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
-<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script src="https://cdnjs.cloudflare.com/ajax/libs/esri-leaflet/3.0.12/esri-leaflet.min.js"></script>
+<link rel="stylesheet" href="vendor/leaflet/leaflet.css">
+<script src="vendor/leaflet/leaflet.js"></script>
+<script src="vendor/esri-leaflet.js"></script>
 <style>
 :root{--ink:#14213d;--paper:#f7f4ec;--card:#fff;--line:#d9d3c3;--mute:#5d6577;--blue:#1d4ed8;--gold:#b7791f;--red:#b42318;--green:#17603a;--hi:#fff3c4}
 @media (prefers-color-scheme:dark){:root{--ink:#eef1f8;--paper:#10151f;--card:#1a2130;--line:#2e3a50;--mute:#a3adc2;--blue:#8ab4ff;--gold:#f0c060;--red:#ff8a80;--green:#7ddba3;--hi:#4a3f12}}
@@ -51,6 +51,10 @@ a.btn{border:1px solid var(--line);border-radius:10px;text-decoration:none;displ
 .err{color:var(--red)}
 .ok{color:var(--green)}
 .thumb{width:72px;height:72px;object-fit:cover;border-radius:8px;float:right;margin-left:8px;border:1px solid var(--line)}
+.src{font-size:13px;border:1px dashed var(--line);border-radius:10px;padding:6px 8px;margin-top:8px;overflow-wrap:anywhere}
+.src code{font:12px ui-monospace,Menlo,monospace;user-select:all}
+.src button{font-size:12px;padding:2px 8px;min-height:26px;margin-left:4px}
+.src .row{margin-top:6px}
 .explain{background:var(--hi);border-radius:10px;padding:8px 10px;margin-top:8px;font-size:14px}
 table.attr{border-collapse:collapse;font-size:13px;max-width:280px}
 table.attr td{border-bottom:1px solid #ddd;padding:2px 6px;vertical-align:top;overflow-wrap:anywhere;color:#14213d}
@@ -61,24 +65,47 @@ table.attr td.mine{background:#ffe08a;font-weight:600}
 .leaflet-popup-content button{color:#14213d;background:#fff}
 #toast{position:fixed;left:50%;bottom:18px;transform:translateX(-50%);background:var(--ink);color:var(--paper);padding:8px 14px;border-radius:10px;display:none;z-index:9999;max-width:90vw}
 footer{font-size:13px;color:var(--mute);margin-top:24px}
+#offline{display:none;background:var(--hi);border:1px solid var(--gold);border-radius:10px;padding:8px 10px;margin:0 0 10px;font-size:14px}
+body.offline #offline{display:block}
+.pick .row{margin-top:2px}
+.pick .row button{flex:1 1 140px;font-size:15px;min-height:42px}
+#savedPlaces{margin:8px 0 0}
+#savedPlaces:empty{display:none}
+#savedPlaces button::before{content:"\2605  ";color:var(--gold)}
+@media (max-width:820px){
+  #chips,.tabs{flex-wrap:nowrap;overflow-x:auto;-webkit-overflow-scrolling:touch;scrollbar-width:none;margin-left:-16px;margin-right:-16px;padding-left:16px;padding-right:16px}
+  #chips::-webkit-scrollbar,.tabs::-webkit-scrollbar{display:none}
+  #chips button,.tabs button{flex:0 0 auto;white-space:nowrap}
+  .side{padding-bottom:calc(40px + env(safe-area-inset-bottom))}
+}
+html.native header{display:none}
+@media (min-width:821px){html.native .app{height:100%}}
+html.native body{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+html.native input,html.native textarea,html.native code,html.native [contenteditable]{-webkit-user-select:text;user-select:text}
+html.native .weblink{display:none}
+html.native .pro{display:none}
+html.native #toast{bottom:calc(18px + env(safe-area-inset-bottom))}
 </style>
 </head>
 <body>
 <header>
   <h1>Map Room</h1>
-  <small>Every public map and plan database for a place, on one page. Made by <a href="https://dominares.org">Dominares</a>.</small>
+  <small>Public maps and plan databases for a place, on one page. Made by <a href="https://dominares.org">Dominares</a>.</small>
 </header>
 <div class="app">
   <div class="side">
+    <div id="offline">You are offline. Map Room needs the internet to search. Your saved places, pins and notes are still here.</div>
     <div class="pick">
       <label>State <select id="selState"></select></label>
       <label>County <select id="selCounty" disabled><option value="">Pick a state first</option></select></label>
       <label>City or town (optional) <select id="selCity" disabled><option value="">Whole county</option></select></label>
+      <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button></div>
     </div>
+    <div class="chips" id="savedPlaces"></div>
     <div class="chips" id="chips"></div>
     <div class="tabs" id="tabs"></div>
-    <div id="panel"><p class="note">Pick a state and a county. Map Room then asks the public map services for everything they hold on that place, newest information each time you open it.</p></div>
-    <footer>Sources are public records services: ArcGIS Online, Socrata open data, the Library of Congress, and the US Census. Map Room does not copy them. It reads them live. Your pins, notes and changes stay in this browser until you save them to a file. <a href="privacy.html">Privacy</a></footer>
+    <div id="panel"><p class="note">Pick a state and a county, or press Use my location. Map Room then asks the public map services what they hold on that place, with the newest information each time you open it.</p></div>
+    <footer>Map Room links to official public sources: ArcGIS Online, Socrata open data, the Library of Congress, and the US Census. It does not copy them. It reads them live, and it may not find every map a place has. Your saved places, pins, notes and changes stay on this device until you save them to a file. Map Room is not part of any government office.<span class="weblink"> <a href="privacy.html">Privacy</a> · <a href="support.html">Support</a></span></footer>
   </div>
   <div id="map"></div>
 </div>
@@ -90,13 +117,14 @@ const AGOL='https://www.arcgis.com/sharing/rest';
 const STATES={"01":"Alabama","02":"Alaska","04":"Arizona","05":"Arkansas","06":"California","08":"Colorado","09":"Connecticut","10":"Delaware","11":"District of Columbia","12":"Florida","13":"Georgia","15":"Hawaii","16":"Idaho","17":"Illinois","18":"Indiana","19":"Iowa","20":"Kansas","21":"Kentucky","22":"Louisiana","23":"Maine","24":"Maryland","25":"Massachusetts","26":"Michigan","27":"Minnesota","28":"Mississippi","29":"Missouri","30":"Montana","31":"Nebraska","32":"Nevada","33":"New Hampshire","34":"New Jersey","35":"New Mexico","36":"New York","37":"North Carolina","38":"North Dakota","39":"Ohio","40":"Oklahoma","41":"Oregon","42":"Pennsylvania","44":"Rhode Island","45":"South Carolina","46":"South Dakota","47":"Tennessee","48":"Texas","49":"Utah","50":"Vermont","51":"Virginia","53":"Washington","54":"West Virginia","55":"Wisconsin","56":"Wyoming","72":"Puerto Rico"};
 const TOPICS=[
  ['all','Everything',''],
- ['parcels','Parcels and lots','parcel OR parcels OR assessor OR cadastral OR "tax lot" OR "tax lots"'],
- ['plans','Plans and tract maps','blueprint OR blueprints OR "as-built" OR "as built" OR "site plan" OR "record drawings" OR "improvement plans" OR "tract map" OR subdivision OR subdivisions OR plat OR plats'],
- ['zoning','Zoning and land use','zoning OR "land use" OR "general plan"'],
+ ['parcels','Parcels','parcel OR parcels OR assessor OR cadastral OR "tax lot" OR "tax lots"'],
+ ['zoning','Zoning','zoning OR "land use" OR "general plan"'],
+ ['genplan','General plan','"general plan" OR "comprehensive plan" OR "master plan" OR "specific plan" OR "community plan"','plan'],
+ ['flood','Flood','flood OR floodplain OR FEMA'],
  ['permits','Permits','permit OR permits'],
+ ['plans','Plans and tract maps','blueprint OR blueprints OR "as-built" OR "as built" OR "site plan" OR "record drawings" OR "improvement plans" OR "tract map" OR subdivision OR subdivisions OR plat OR plats'],
  ['streets','Streets','street OR streets OR road OR roads OR centerline'],
  ['utilities','Water, sewer, storm','water OR sewer OR storm OR utility OR utilities'],
- ['flood','Flood','flood OR floodplain OR FEMA'],
  ['boundaries','Boundaries','boundary OR boundaries OR "city limits" OR district OR districts'],
  ['historic','Historic','historic OR historical'],
  ['aerial','Aerial photos','aerial OR imagery OR orthophoto']
@@ -107,20 +135,41 @@ const _ta=document.createElement('textarea');const unent=s=>{_ta.innerHTML=Strin
 const strip=s=>unent(unent(String(s||'').replace(/<[^>]*>/g,' '))).replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim();
 const day=t=>t?new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'short',day:'numeric'}):'unknown date';
 const https=u=>String(u||'').replace(/^http:\/\//i,'https://').replace(/\/+$/,'');
+/* ---------- the iPhone app (optional): the same page runs inside the Map Room app ---------- */
+const NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.maproom);
+if(NATIVE)document.documentElement.classList.add('native');
+function native(m){try{return Promise.resolve(window.webkit.messageHandlers.maproom.postMessage(m)).catch(()=>null)}catch(e){return Promise.resolve(null)}}
+function haptic(kind){if(NATIVE)native({type:'haptic',kind:kind||'tap'})}
+function isOffline(){return document.body.classList.contains('offline')}
+function setOnline(on){const was=isOffline();document.body.classList.toggle('offline',!on);if(on&&was&&typeof render==='function'&&place)render()}
+const OFFMSG='You are offline. Map Room needs the internet to search';
+async function shareLink(title,url){
+  if(NATIVE){native({type:'share',title,url});return}
+  if(navigator.share){try{await navigator.share({title,url})}catch(e){}return}
+  await copyText(url);toast('Link copied');
+}
+async function copyText(v){
+  if(NATIVE){await native({type:'copy',text:v});return}
+  try{await navigator.clipboard.writeText(v)}catch(err){const ta=document.createElement('textarea');ta.value=v;document.body.appendChild(ta);ta.select();try{document.execCommand('copy')}catch(e2){}ta.remove()}
+}
 function toast(m){const t=$('#toast');t.textContent=m;t.style.display='block';clearTimeout(toast.t);toast.t=setTimeout(()=>t.style.display='none',3500)}
 async function getJSON(url,ms){
   const c=new AbortController();const to=setTimeout(()=>c.abort(),ms||25000);
   try{const r=await fetch(url,{signal:c.signal});if(!r.ok)throw new Error('The service answered with error '+r.status);
     const j=await r.json();if(j&&j.error)throw new Error(j.error.message||'The service refused');return j}
-  catch(e){if(e.name==='AbortError')throw new Error('The service took too long to answer');throw e}
+  catch(e){if(e.name==='AbortError')throw new Error('The service took too long to answer');
+    if(e instanceof TypeError)throw new Error(navigator.onLine===false||isOffline()?OFFMSG:'Could not reach the service. Check your connection and try again');throw e}
   finally{clearTimeout(to)}
 }
 
 /* ---------- saved work (this browser only) ---------- */
 const KEY='maproom.v1';
-let S={watch:{},pins:[],edits:{},last:null};
-try{const j=JSON.parse(localStorage.getItem(KEY)||'null');if(j&&typeof j==='object')S=Object.assign(S,j)}catch(e){}
-function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+let S={watch:{},pins:[],edits:{},places:[],last:null};
+try{let j=JSON.parse(localStorage.getItem(KEY)||'null');
+  if(!j&&window.__maproomNativeState)j=window.__maproomNativeState;   // the app keeps its own copy as a backup
+  if(j&&typeof j==='object')S=Object.assign(S,j)}catch(e){}
+if(!Array.isArray(S.places))S.places=[];
+function save(){const t=JSON.stringify(S);try{localStorage.setItem(KEY,t)}catch(e){}if(NATIVE)native({type:'state',json:t})}
 
 /* ---------- state ---------- */
 let place=null;          // {name, base, state, stName, kind, bbox:[w,s,e,n], county}
@@ -197,7 +246,7 @@ selState.onchange=()=>{if(selState.value)loadCounties(selState.value)};
 selCounty.onchange=()=>{if(selCounty.value)loadCounty(selCounty.value)};
 selCity.onchange=()=>loadCity(selCity.value);
 function placeChanged(){cache.live=cache.tables=cache.old=null;S.last={st:place.state,county:place.geoid,city:place.city||''};save();
-  if(tab==='watch'||tab==='work')tab='live';drawChrome();render()}
+  if(tab==='watch'||tab==='work')tab='live';drawChrome();drawPlaces();render()}
 
 /* ---------- chrome ---------- */
 function changedCount(){return Object.values(S.watch).filter(w=>w.changed).length}
@@ -207,8 +256,8 @@ function drawChrome(){
   const T=[['live','Live maps'],['tables','Data tables'],['old','Old maps'],['offices','Offices'],['watch','Watching'+(wn?' '+wn:'')+(n?`<span class="badge">${n}</span>`:'')],['work','My work']];
   $('#tabs').innerHTML=T.map(t=>`<button data-tab="${t[0]}" class="${t[0]===tab?'on':''}">${t[1]}</button>`).join('');
 }
-$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;topic=b.dataset.t;cache.live=cache.tables=null;drawChrome();render()};
-$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;tab=b.dataset.tab;drawChrome();render()};
+$('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;haptic();topic=b.dataset.t;cache.live=cache.tables=null;drawChrome();render()};
+$('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;haptic();tab=b.dataset.tab;drawChrome();render()};
 
 /* ---------- searches ---------- */
 function liveQuery(){
@@ -222,7 +271,7 @@ async function searchLive(){
   return {total:j.total,items:j.results.map(r=>({kind:'arcgis',id:r.id,title:r.title,type:r.type,owner:r.owner,modified:r.modified,url:https(r.url),snippet:strip(r.snippet||r.description).slice(0,220),link:'https://www.arcgis.com/home/item.html?id='+r.id}))};
 }
 async function searchTables(){
-  const word=topic==='all'?'':' '+TOPICS.find(x=>x[0]===topic)[1].split(/[ ,]/)[0].toLowerCase();
+  const tp=TOPICS.find(x=>x[0]===topic);const word=topic==='all'?'':' '+(tp[3]||tp[1].split(/[ ,]/)[0].toLowerCase());
   const j=await getJSON(`https://api.us.socrata.com/api/catalog/v1?q=${encodeURIComponent(place.base+word)}&limit=60`);
   const b=place.base.toLowerCase().replace(/[^a-z]/g,''), stn=place.stName.toLowerCase();
   const items=(j.results||[]).filter(r=>{const dom=(r.metadata&&r.metadata.domain||'').toLowerCase();
@@ -246,10 +295,23 @@ function liveCard(it){
   return `<div class="card" data-card="${esc(it.id)}"><h3>${esc(it.title)}</h3>
   <div class="meta"><span class="pill">${esc(it.type)}</span>Kept by ${esc(it.owner)} · changed ${day(it.modified)}</div>
   ${it.snippet?`<div class="meta">${esc(it.snippet)}</div>`:''}
-  <div class="row">${canView?`<button class="primary" data-act="view" data-id="${esc(it.id)}">Show on map</button><button data-act="explain" data-id="${esc(it.id)}">Explain</button>`:''}${watchBtn(it)}<a class="btn" target="_blank" rel="noopener" href="${esc(it.link)}">Source</a></div>
+  <div class="row">${canView?`<button class="primary" data-act="view" data-id="${esc(it.id)}">Show on map</button><button data-act="explain" data-id="${esc(it.id)}">Explain</button>`:''}${watchBtn(it)}<a class="btn" target="_blank" rel="noopener" href="${esc(it.link)}">Source</a><button data-act="share" data-u="${esc(it.link)}" data-t="${esc(it.title)}">Share</button></div>
+  ${srcBox(it)}
   <div data-detail="${esc(it.id)}"></div></div>`;
 }
-function tableCard(it){return `<div class="card"><h3>${esc(it.title)}</h3><div class="meta"><span class="pill">${esc(it.type)}</span>${esc(it.owner)} · changed ${day(it.modified)}</div>${it.snippet?`<div class="meta">${esc(it.snippet)}</div>`:''}<div class="row">${watchBtn(it)}<a class="btn" target="_blank" rel="noopener" href="${esc(it.link)}">Open the data</a></div></div>`}
+function copyBtn(v){return `<button data-act="copy" data-v="${esc(v)}">Copy</button>`}
+function srcBox(it){
+  const web=it.type==='Web Map';
+  const mv='https://www.arcgis.com/apps/mapviewer/index.html?'+(web?'webmap=':'layers=')+encodeURIComponent(it.id);
+  const sv='https://www.arcgis.com/home/webscene/viewer.html?layers='+encodeURIComponent(it.id);
+  return `<div class="src"><div><b>Where this comes from:</b> ArcGIS Online, published by ${esc(it.owner)}</div>
+  <div>Item ID: <code>${esc(it.id)}</code>${copyBtn(it.id)}</div>
+  ${it.url?`<div>Service address: <code>${esc(it.url)}</code>${copyBtn(it.url)}</div>`:''}
+  <div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(mv)}">Open in ArcGIS Map Viewer</a>${web?'':`<a class="btn" target="_blank" rel="noopener" href="${esc(sv)}">Open in ArcGIS Scene Viewer</a>`}</div></div>`;
+}
+function tableCard(it){return `<div class="card"><h3>${esc(it.title)}</h3><div class="meta"><span class="pill">${esc(it.type)}</span>${esc(it.owner)} · changed ${day(it.modified)}</div>${it.snippet?`<div class="meta">${esc(it.snippet)}</div>`:''}<div class="row">${watchBtn(it)}<a class="btn" target="_blank" rel="noopener" href="${esc(it.link)}">Open the data</a><button data-act="share" data-u="${esc(it.link)}" data-t="${esc(it.title)}">Share</button></div>
+  <div class="src"><div><b>Where this comes from:</b> the open data site ${esc(it.domain)}</div><div>Dataset ID: <code>${esc(it.id)}</code>${copyBtn(it.id)}</div>
+  ${it.type==='Table'?`<div class="row"><a class="btn" target="_blank" rel="noopener" href="https://${esc(it.domain)}/api/views/${esc(it.id)}/rows.csv?accessType=DOWNLOAD">Download as a spreadsheet file (CSV)</a></div>`:''}</div></div>`}
 let items={};   // id -> item for the current lists
 async function render(){
   const P=$('#panel');
@@ -267,6 +329,7 @@ async function render(){
       const sw=S.watch['search:'+liveQuery()];
       P.innerHTML=`<p class="note"><b>${r.total}</b> live map ${r.total===1?'layer':'layers'} for ${where}${r.total>r.items.length?' (first '+r.items.length+' shown, pick a topic to narrow)':''}.</p>
         <div class="row"><button data-act="sort">${sortNew?'Sorted: newest change first':'Sorted: best match first'}</button><button data-act="watchsearch" class="${sw?'on':''}">${sw?'Watching for new layers':'Tell me when new layers appear'}</button></div>`
+        +(r.items.length?'<p class="note pro"><b>To use a layer in ArcGIS Pro:</b> copy its service address, then in ArcGIS Pro choose Map, Add Data, Data From Path, and paste. Or copy the Item ID and search for it in the Catalog pane under Portal, ArcGIS Online. The Scene Viewer button opens it in a 3D scene you can save to your own ArcGIS account.</p>':'')
         +(r.items.map(liveCard).join('')||'<p class="note">Nothing public under that name and topic. Try "Everything", the whole county, or the Offices tab.</p>');
     }else if(tab==='tables'){
       const r=cache.tables||(cache.tables=await searchTables());if(my!==place.name+topic+tab+sortNew)return;
@@ -275,7 +338,7 @@ async function render(){
     }else if(tab==='old'){
       const r=cache.old||(cache.old=await searchOld());if(my!==place.name+topic+tab+sortNew)return;
       P.innerHTML=`<p class="note"><b>${r.items.length}</b> historic fire insurance map ${r.items.length===1?'set':'sets'} at the Library of Congress for ${where}. These show every building, street by street, as it stood that year.</p>`
-        +(r.items.map(i=>`<div class="card">${i.img?`<img class="thumb" loading="lazy" alt="" src="${esc(https(i.img))}">`:''}<h3>${esc(i.title)}</h3><div class="meta">${esc(i.date||'')} ${esc(i.desc||'')}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(i.link)}">Open the sheets</a></div></div>`).join('')||'<p class="note">No scanned sets under that name. Pick a city instead of the whole county, or try the Offices tab.</p>');
+        +(r.items.map(i=>`<div class="card">${i.img?`<img class="thumb" loading="lazy" alt="" src="${esc(https(i.img))}">`:''}<h3>${esc(i.title)}</h3><div class="meta">${esc(i.date||'')} ${esc(i.desc||'')}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(i.link)}">Open the sheets</a><button data-act="share" data-u="${esc(i.link)}" data-t="${esc(i.title)}">Share</button></div></div>`).join('')||'<p class="note">No scanned sets under that name. Pick a city instead of the whole county, or try the Offices tab.</p>');
     }
   }catch(e){P.innerHTML=`<p class="err">${esc(e.message)}.</p><div class="row"><button data-act="retry">Try again</button></div>`}
 }
@@ -298,7 +361,7 @@ function renderOffices(){
    ['Data.gov','https://catalog.data.gov/dataset?q='+encodeURIComponent(p)],
   ];
   $('#panel').innerHTML=`<p class="note">Some records are not in any live service. These go straight to the office that holds them for ${esc(p)}. The first five open a web search aimed at that office.</p>`
-   +L1.map(l=>`<div class="card"><h3>${esc(l[0])}</h3><div class="meta">${esc(l[1])}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(l[2])}">Find it</a></div></div>`).join('')
+   +L1.map(l=>`<div class="card"><h3>${esc(l[0])}</h3><div class="meta">${esc(l[1])}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(l[2])}">Find it</a><button data-act="share" data-u="${esc(l[2])}" data-t="${esc(l[0])}">Share</button></div></div>`).join('')
    +'<div class="card"><h3>National archives that cover this place</h3><div class="row">'+L2.map(l=>`<a class="btn" target="_blank" rel="noopener" href="${esc(l[1])}">${esc(l[0])}</a>`).join('')+'</div></div>';
 }
 
@@ -368,7 +431,7 @@ async function explain(l){
     +(strip(info.description)?` The owner says: "${esc(strip(info.description).slice(0,300))}"`:'')
     +(info.copyrightText?` Credit: ${esc(info.copyrightText)}.`:'');
 }
-function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
+function download(name,text,type){if(NATIVE){native({type:'file',name,text});return}const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type:type||'application/json'}));a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500)}
 async function downloadView(l){
   const b=map.getBounds();const env=[b.getWest(),b.getSouth(),b.getEast(),b.getNorth()].map(v=>v.toFixed(5)).join(',');
   const r=await fetch(`${l.url}/query?where=1%3D1&outFields=*&geometry=${env}&geometryType=esriGeometryEnvelope&inSR=4326&spatialRel=esriSpatialRelIntersects&outSR=4326&resultRecordCount=2000&f=geojson`);
@@ -377,6 +440,28 @@ async function downloadView(l){
   download((l.name||'layer').replace(/[^\w]+/g,'-')+'.geojson',t,'application/geo+json');
   toast((j.features||[]).length+' shapes saved to a file');
 }
+async function downloadAll(l,msg){
+  const CAP=100000;
+  const info=await getJSON(l.url+'?f=json');
+  if(/ImageServer$/i.test(l.url)||info.type==='Raster Layer'||info.type==='Group Layer')throw new Error('This layer is a picture, not shapes. Copy its address and add it in ArcGIS Pro instead');
+  const size=Math.max(1,Math.min(info.maxRecordCount||1000,2000));
+  const feats=[];let more=false;
+  for(;;){
+    msg.textContent='Downloading... '+feats.length.toLocaleString()+' shapes so far';
+    const r=await fetch(`${l.url}/query?where=1%3D1&outFields=*&outSR=4326&resultOffset=${feats.length}&resultRecordCount=${size}&f=geojson`);
+    const t=await r.text();let j;try{j=JSON.parse(t)}catch(e){throw new Error('The owner does not allow downloads from this layer')}
+    if(j.error){if(feats.length)throw new Error('The download stopped part way: '+(j.error.message||'the server refused'));
+      throw new Error(/pagination|offset/i.test(j.error.message||'')?'The owner\'s server cannot hand over the whole layer in pieces. Copy the layer address and add it in ArcGIS Pro instead':(j.error.message||'The owner does not allow downloads from this layer'))}
+    const got=(j.features||[]).length;
+    for(const f of (j.features||[]))feats.push(f);
+    const flagged=j.exceededTransferLimit||(j.properties&&j.properties.exceededTransferLimit);
+    if(!got||(!flagged&&got<size))break;
+    if(feats.length>=CAP){more=true;break}
+  }
+  if(!feats.length)throw new Error('This layer handed over no shapes');
+  download((l.name||'layer').replace(/[^\w]+/g,'-')+'-whole-layer.geojson',JSON.stringify({type:'FeatureCollection',source:l.url,downloaded:new Date().toISOString(),features:feats}),'application/geo+json');
+  msg.innerHTML='<span class="ok">Saved '+feats.length.toLocaleString()+' shapes to a file.</span> '+(more?'The layer holds more than that. For all of it, copy the layer address and add it in ArcGIS Pro.':'In ArcGIS Pro, use the JSON To Features tool to bring the file in.');
+}
 const layerCache={};
 async function openDetail(it,mode){
   const box=document.querySelector(`[data-detail="${CSS.escape(it.id)}"]`);if(!box)return;
@@ -384,14 +469,15 @@ async function openDetail(it,mode){
   try{
     const ls=layerCache[it.id]||(layerCache[it.id]=await serviceLayers(it));
     if(!ls.length){box.innerHTML='<p class="note">This one has no layers that can be drawn here. Use Source to open it on the owner\'s site.</p>';return}
-    box.innerHTML=ls.slice(0,40).map((l,i)=>`<div class="card" style="margin:6px 0"><div><b>${esc(l.name)}</b></div><div class="row"><button data-lact="show" data-i="${i}" class="${shown[l.url]?'on':''}">${shown[l.url]?'Hide':'Show'}</button><button data-lact="explain" data-i="${i}">Explain</button><button data-lact="dl" data-i="${i}">Download what is on screen</button></div><div class="meta" data-lmsg="${i}"></div></div>`).join('')+(ls.length>40?`<p class="note">${ls.length-40} more layers. Use Source to see them all.</p>`:'');
+    box.innerHTML=ls.slice(0,40).map((l,i)=>`<div class="card" style="margin:6px 0"><div><b>${esc(l.name)}</b></div><div class="row"><button data-lact="show" data-i="${i}" class="${shown[l.url]?'on':''}">${shown[l.url]?'Hide':'Show'}</button><button data-lact="explain" data-i="${i}">Explain</button><button data-lact="dl" data-i="${i}">Download what is on screen</button><button data-lact="dlall" data-i="${i}">Download the whole layer</button></div><div class="src">Layer address: <code>${esc(l.url)}</code>${copyBtn(l.url)}</div><div class="meta" data-lmsg="${i}"></div></div>`).join('')+(ls.length>40?`<p class="note">${ls.length-40} more layers. Use Source to see them all.</p>`:'');
     box.onclick=async e=>{const b=e.target.closest('button[data-lact]');if(!b)return;const l=ls[+b.dataset.i],msg=box.querySelector(`[data-lmsg="${b.dataset.i}"]`);
       b.disabled=true;
       try{
-        if(b.dataset.lact==='show'){const on=await showLayer(l,msg);b.textContent=on?'Hide':'Show';b.classList.toggle('on',on);if(!on)msg.textContent='';else if(!msg.innerHTML)msg.innerHTML='<span class="ok">On the map.</span>'}
+        if(b.dataset.lact==='show'){const on=await showLayer(l,msg);haptic(on?'ok':'tap');b.textContent=on?'Hide':'Show';b.classList.toggle('on',on);if(!on)msg.textContent='';else if(!msg.innerHTML)msg.innerHTML='<span class="ok">On the map.</span>'}
         if(b.dataset.lact==='explain'){msg.innerHTML='Reading...';msg.innerHTML='<div class="explain">'+await explain(l)+'</div>'}
         if(b.dataset.lact==='dl'){await downloadView(l)}
-      }catch(err){msg.innerHTML='<span class="err">'+esc(/private|token|not allowed|403|499/i.test(err.message)?'The owner keeps this one private':err.message)+'.</span>'}
+        if(b.dataset.lact==='dlall'){await downloadAll(l,msg)}
+      }catch(err){haptic('warn');msg.innerHTML='<span class="err">'+esc(/private|token|not allowed|403|499/i.test(err.message)?'The owner keeps this one private':err.message)+'.</span>'}
       b.disabled=false};
     const first=box.querySelector(`button[data-lact="${mode==='explain'?'explain':'show'}"]`);
     if(first&&(ls.length===1||mode==='explain'))first.click();
@@ -431,13 +517,13 @@ function toggleWatch(it){
 }
 function renderWatch(){
   const ks=Object.keys(S.watch);const P=$('#panel');
-  if(!ks.length){P.innerHTML='<p class="note">Nothing on your watch list yet. Press Watch on any map layer or data table and Map Room checks it for changes every time you open this page, and every half hour while it stays open.</p>';return}
+  if(!ks.length){P.innerHTML='<p class="note">Nothing on your watch list yet. Press Watch on any map layer or data table and Map Room checks it for changes every time you open it, and every half hour while it stays open.</p>';return}
   ks.sort((a,b)=>(S.watch[b].changed?1:0)-(S.watch[a].changed?1:0)||(S.watch[b].latest||0)-(S.watch[a].latest||0));
   P.innerHTML=`<div class="row"><button class="primary" data-act="checknow">Check all now</button><button data-act="seenall">Mark all as seen</button></div>`+ks.map(k=>{const w=S.watch[k];
     const body=w.kind==='search'
       ?`<div class="meta">New layers for ${esc(w.place)} (${esc(w.topic)})</div>${w.changed?`<div class="meta"><b>${w.fresh.length} new:</b> ${esc(w.fresh.slice(0,6).join('; '))}</div>`:'<div class="meta">No new layers since you last looked.</div>'}`
       :`<div class="meta">${esc(w.place)} · ${w.changed?`<b>Changed ${day(w.latest)}</b> (you last saw ${day(w.seen)})`:`No change since ${day(w.latest||w.seen)}`}</div>`;
-    return `<div class="card ${w.changed?'changed':''}"><h3>${esc(w.title)}</h3>${body}${w.err?`<div class="meta err">Could not check: ${esc(w.err)}</div>`:''}<div class="meta">Last checked ${w.checked?new Date(w.checked).toLocaleString():'not yet'}</div>
+    return `<div class="card ${w.changed?'changed':''}"><h3>${esc(w.title)}</h3>${body}${w.err?`<div class="meta err">Could not check: ${esc(w.err)}</div>`:''}<div class="meta">Last checked ${w.checked?new Date(w.checked).toLocaleString():'not yet'}</div>${w.url?`<div class="src">Service address: <code>${esc(w.url)}</code>${copyBtn(w.url)}</div>`:''}
     <div class="row">${w.changed?`<button data-act="seen" data-k="${esc(k)}">Mark as seen</button>`:''}${w.link?`<a class="btn" target="_blank" rel="noopener" href="${esc(w.link)}">Source</a>`:''}<button data-act="unwatch" data-k="${esc(k)}">Stop watching</button></div></div>`}).join('');
 }
 
@@ -445,17 +531,22 @@ function renderWatch(){
 function renderWork(){
   const ed=Object.entries(S.edits);
   $('#panel').innerHTML=`<div class="row"><button class="primary" data-act="pin">Add a pin to the map</button><button data-act="export">Save my work to a file</button><button data-act="import">Open a saved file</button></div>
-  <p class="note">Pins, notes and your own corrections live in this browser. Save them to a file to keep a copy or hand them to someone else.</p>
-  <h3>My pins (${S.pins.length})</h3>`+(S.pins.map(p=>`<div class="card"><div>${esc(p.text||'No note yet')}</div><div class="meta">${esc(p.place)} · ${p.lat}, ${p.lng}</div><div class="row"><button data-act="gopin" data-id="${p.id}">Show</button><button data-act="delpin" data-id="${p.id}">Delete</button></div></div>`).join('')||'<p class="note">No pins yet.</p>')
+  <p class="note">Saved places, pins, notes and your own corrections live on this device. Save them to a file to keep a copy or hand them to someone else.</p>
+  <h3>Saved places (${S.places.length})</h3>`+(S.places.map(p=>`<div class="card"><div>${esc(p.name)}</div><div class="row"><button data-act="goplace" data-id="${esc(p.id)}">Open</button><button data-act="delplace" data-id="${esc(p.id)}">Delete</button></div></div>`).join('')||'<p class="note">None yet. Pick a place and press Save this place.</p>')
+  +`<h3>My pins (${S.pins.length})</h3>`+(S.pins.map(p=>`<div class="card"><div>${esc(p.text||'No note yet')}</div><div class="meta">${esc(p.place)} · ${p.lat}, ${p.lng}</div><div class="row"><button data-act="gopin" data-id="${p.id}">Show</button><button data-act="delpin" data-id="${p.id}">Delete</button></div></div>`).join('')||'<p class="note">No pins yet.</p>')
   +`<h3>My corrections (${ed.length})</h3>`+(ed.map(([k,m])=>`<div class="card"><div class="meta">${esc(m._layer.split('/').slice(-3).join('/'))}, record ${esc(m._id)}</div>${Object.keys(m).filter(x=>x[0]!=='_').map(f=>`<div><b>${esc(f)}:</b> ${esc(m[f])}</div>`).join('')}<div class="row"><button data-act="deledit" data-k="${esc(k)}">Remove</button></div></div>`).join('')||'<p class="note">None yet. Show a layer, tap a shape, and tap any value to write your own.</p>');
 }
 
 /* ---------- clicks in the panel ---------- */
 $('#panel').addEventListener('click',async e=>{
   const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,it=items[b.dataset.id];
+  if(a==='copy'){await copyText(b.dataset.v);haptic('ok');toast('Copied');return}
+  if(a==='share'){haptic();shareLink(b.dataset.t||'Map Room',b.dataset.u);return}
+  if(a==='goplace'){const pl=S.places.find(x=>x.id===b.dataset.id);if(pl){goPlace(pl);document.getElementById('map').scrollIntoView({behavior:'smooth'})}return}
+  if(a==='delplace'){S.places=S.places.filter(x=>x.id!==b.dataset.id);save();drawPlaces();renderWork();return}
   if(a==='view'&&it)openDetail(it,'show');
   if(a==='explain'&&it)openDetail(it,'explain');
-  if(a==='watch'&&it){const on=toggleWatch(it);b.textContent=on?'Watching':'Watch';b.classList.toggle('on',on);toast(on?'Watching. Changes show under the Watching tab.':'Stopped watching')}
+  if(a==='watch'&&it){const on=toggleWatch(it);b.textContent=on?'Watching':'Watch';b.classList.toggle('on',on);haptic(on?'ok':'tap');toast(on?'Watching. Changes show under the Watching tab.':'Stopped watching')}
   if(a==='sort'){sortNew=!sortNew;cache.live=null;render()}
   if(a==='retry')render();
   if(a==='watchsearch'){const q=liveQuery(),k='search:'+q;
@@ -469,24 +560,101 @@ $('#panel').addEventListener('click',async e=>{
   if(a==='gopin'){document.getElementById('map').scrollIntoView({behavior:'smooth'});map.setView(pinMarkers[b.dataset.id].getLatLng(),Math.max(map.getZoom(),15));openPin(b.dataset.id)}
   if(a==='delpin'){S.pins=S.pins.filter(p=>p.id!==b.dataset.id);save();drawPins();renderWork()}
   if(a==='deledit'){delete S.edits[b.dataset.k];save();renderWork()}
-  if(a==='export'){download('map-room-my-work.json',JSON.stringify({app:'Map Room',saved:new Date().toISOString(),watch:S.watch,pins:S.pins,edits:S.edits,pinsGeoJSON:{type:'FeatureCollection',features:S.pins.map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lng,p.lat]},properties:{note:p.text,place:p.place}}))}},null,1))}
+  if(a==='export'){download('map-room-my-work.json',JSON.stringify({app:'Map Room',saved:new Date().toISOString(),watch:S.watch,pins:S.pins,edits:S.edits,places:S.places,pinsGeoJSON:{type:'FeatureCollection',features:S.pins.map(p=>({type:'Feature',geometry:{type:'Point',coordinates:[p.lng,p.lat]},properties:{note:p.text,place:p.place}}))}},null,1))}
   if(a==='import'){const f=document.createElement('input');f.type='file';f.accept='.json,application/json';f.onchange=async()=>{try{const j=JSON.parse(await f.files[0].text());
       if(Array.isArray(j.pins)){const have=new Set(S.pins.map(p=>p.id));j.pins.forEach(p=>{if(p&&isFinite(p.lat)&&isFinite(p.lng)&&!have.has(p.id))S.pins.push({id:String(p.id||'p'+Math.random()),lat:+p.lat,lng:+p.lng,text:String(p.text||''),place:String(p.place||'')})})}
+      if(Array.isArray(j.places)){const have=new Set(S.places.map(p=>p.id));j.places.forEach(p=>{if(p&&p.id&&STATES[p.st]&&!have.has(p.id))S.places.push({id:String(p.id),name:String(p.name||''),st:String(p.st),county:String(p.county||''),city:String(p.city||'')})})}
       if(j.edits&&typeof j.edits==='object')Object.assign(S.edits,j.edits);
       if(j.watch&&typeof j.watch==='object')for(const k in j.watch)if(!S.watch[k])S.watch[k]=j.watch[k];
-      save();drawPins();drawChrome();renderWork();toast('Saved file opened')}catch(err){toast('That file is not a Map Room file')}};f.click()}
+      save();drawPins();drawPlaces();drawChrome();renderWork();toast('Saved file opened')}catch(err){toast('That file is not a Map Room file')}};f.click()}
 });
 
+/* ---------- go straight to a place: {st, county, city} ---------- */
+let going=0;
+async function goPlace(t){
+  if(!t||!STATES[t.st])return false;
+  const my=++going;
+  selState.value=t.st;
+  await loadCounties(t.st);if(my!==going)return false;
+  selCounty.value=t.county;if(!t.county||selCounty.value!==t.county)return false;
+  let ok=false;await loadCounty(t.county,()=>{ok=true});if(!ok||my!==going)return false;
+  if(t.city&&cities.find(c=>c.GEOID===t.city)){selCity.value=t.city;await loadCity(t.city)}else placeChanged();
+  return true;
+}
+
+/* ---------- saved places ---------- */
+function placeId(){return place?(place.city||place.geoid):''}
+function drawPlaces(){
+  const id=placeId(),on=!!id&&S.places.some(p=>p.id===id),b=$('#btnSavePlace');
+  b.disabled=!place;b.textContent=on?'Saved. Tap to remove':'Save this place';b.classList.toggle('on',on);
+  $('#savedPlaces').innerHTML=S.places.map(p=>`<button data-id="${esc(p.id)}" class="${p.id===id?'on':''}">${esc(p.name)}</button>`).join('');
+}
+$('#btnSavePlace').onclick=()=>{
+  if(!place)return;const id=placeId();
+  if(S.places.some(p=>p.id===id)){S.places=S.places.filter(p=>p.id!==id);toast('Removed from saved places');haptic()}
+  else{S.places.push({id,name:(place.kind==='city'?place.name+', '+place.county:place.name)+', '+place.stName,st:place.state,county:place.geoid,city:place.city||'',added:Date.now()});toast('Saved. It stays on this device.');haptic('ok')}
+  save();drawPlaces();if(tab==='work')renderWork();
+};
+$('#savedPlaces').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=S.places.find(x=>x.id===b.dataset.id);if(p){haptic();goPlace(p)}};
+
+/* ---------- use my location ----------
+   The location never leaves the device. The county is worked out here from a small
+   file of county outlines (data/counties.json, from the US Census). The city is worked
+   out here too, from the outlines of the nearest few cities. */
+let countyShapes=null;
+function inFlat(x,y,rings){let inside=false;for(const r of rings){for(let i=0,j=r.length-2;i<r.length;j=i,i+=2){const xi=r[i],yi=r[i+1],xj=r[j],yj=r[j+1];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)inside=!inside}}return inside}
+function getPosition(){
+  if(NATIVE)return native({type:'locate'}).then(r=>{if(!r||r.error)throw new Error(r&&r.error||'Could not get your location');return r});
+  return new Promise((ok,no)=>{
+    if(!navigator.geolocation)return no(new Error('This browser cannot share a location. Pick the state and county by hand'));
+    navigator.geolocation.getCurrentPosition(p=>ok({lat:p.coords.latitude,lng:p.coords.longitude}),
+      e=>no(new Error(e.code===1?'Location is turned off for this page. Pick the state and county by hand':'Could not get your location. Pick the state and county by hand')),
+      {enableHighAccuracy:false,timeout:15000,maximumAge:600000})});
+}
+async function nearMe(){
+  const b=$('#btnNear');if(b.disabled)return;b.disabled=true;const label=b.textContent;b.textContent='Finding you...';haptic();
+  try{
+    const pos=await getPosition();
+    if(!countyShapes){const r=await fetch('data/counties.json');if(!r.ok)throw new Error('Could not open the county outlines');countyShapes=await r.json()}
+    let geoid='';for(const k in countyShapes){if(inFlat(pos.lng,pos.lat,countyShapes[k])){geoid=k;break}}
+    if(!geoid)throw new Error('You seem to be outside the United States. Pick the state and county by hand');
+    if(!await goPlace({st:geoid.slice(0,2),county:geoid,city:''}))throw new Error(isOffline()||navigator.onLine===false?OFFMSG:'Could not load that county. Try again');
+    // which city? test the nearest few city outlines on the device
+    const near=cities.map(c=>({c,d:(+c.CENTLAT-pos.lat)**2+((+c.CENTLON-pos.lng)*Math.cos(pos.lat*Math.PI/180))**2})).sort((a,b)=>a.d-b.d).slice(0,12).map(x=>x.c);
+    let hit=null;
+    for(const layer of [28,30]){
+      const ids=near.filter(c=>c.layer===layer).map(c=>"'"+c.GEOID+"'");if(!ids.length||hit)continue;
+      try{const g=await getJSON(`${TIGER}/${layer}/query?where=${encodeURIComponent('GEOID IN ('+ids.join(',')+')')}&outFields=GEOID&returnGeometry=true&outSR=4326&maxAllowableOffset=0.0005&geometryPrecision=5&f=json`);
+        const f=(g.features||[]).find(f=>inRings(pos.lng,pos.lat,f.geometry.rings));if(f)hit=f.attributes.GEOID}catch(e){}
+    }
+    if(hit&&cities.find(c=>c.GEOID===hit)){selCity.value=hit;await loadCity(hit)}
+    haptic('ok');toast('You are in '+place.name+', '+place.stName+'. Change it if that is wrong.');
+  }catch(e){haptic('warn');toast(e.message+'.')}
+  b.disabled=false;b.textContent=label;
+}
+$('#btnNear').onclick=nearMe;
+
+/* ---------- online / offline ---------- */
+window.addEventListener('online',()=>setOnline(true));
+window.addEventListener('offline',()=>setOnline(false));
+if(navigator.onLine===false)setOnline(false);
+
 /* ---------- start ---------- */
-drawChrome();
+drawChrome();drawPlaces();
 (async()=>{
-  const L0=S.last;
-  if(L0&&STATES[L0.st]){selState.value=L0.st;
-    await loadCounties(L0.st,()=>{selCounty.value=L0.county;
-      if(selCounty.value)loadCounty(L0.county,()=>{if(L0.city&&cities.find(c=>c.GEOID===L0.city)){selCity.value=L0.city;loadCity(L0.city)}else placeChanged()})})}
+  if(S.last)await goPlace({st:S.last.st,county:S.last.county,city:S.last.city});
   if(Object.keys(S.watch).length)checkAll(true);
   setInterval(()=>checkAll(true),30*60*1000);
 })();
+/* the app calls these; they are harmless on the plain website */
+window.MapRoom={goPlace,nearMe,setOnline,
+  showPin(id){if(pinMarkers[id]){map.setView(pinMarkers[id].getLatLng(),Math.max(map.getZoom(),15));openPin(id);window.scrollTo(0,0)}},
+  removePlace(id){S.places=S.places.filter(p=>p.id!==id);save();drawPlaces();if(tab==='work')renderWork()},
+  removePin(id){S.pins=S.pins.filter(p=>p.id!==id);save();drawPins();if(tab==='work')renderWork()},
+  unwatch(k){delete S.watch[k];save();drawChrome();if(tab==='watch')renderWatch()},
+  setTopic(t){if(TOPICS.find(x=>x[0]===t)){topic=t;cache.live=cache.tables=null;drawChrome();if(place)render()}},
+  setTab(t){tab=t;drawChrome();render()},
+  sync(){save()}};
 window.__maproom={S:()=>S,place:()=>place,shown,map};
 </script>
 </body>
