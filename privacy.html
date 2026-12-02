@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map Room privacy</title>
+<meta name="author" content="Dominares">
+<link rel="canonical" href="https://sugplu.github.io/map-room/privacy.html">
+<style>
+:root{--ink:#14213d;--paper:#f7f4ec;--mute:#5d6577;--blue:#1d4ed8}
+@media (prefers-color-scheme:dark){:root{--ink:#eef1f8;--paper:#10151f;--mute:#a3adc2;--blue:#8ab4ff}}
+body{font:17px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--paper);margin:0}
+main{max-width:680px;margin:0 auto;padding:24px 18px 60px}
+h1{font-size:26px;margin:0 0 4px}h2{font-size:19px;margin:26px 0 6px}
+a{color:var(--blue)}small{color:var(--mute)}
+</style>
+</head>
+<body>
+<main>
+<h1>Map Room privacy</h1>
+<small>Last updated December 1, 2026. This covers the Map Room website and the Map Room iPhone app.</small>
+
+<h2>The short version</h2>
+<p>Map Room has no accounts, no ads and no tracking. We, Dominares, do not collect or store anything about you. We have no server that receives your searches.</p>
+
+<h2>What stays on your device</h2>
+<p>Your pins, notes, corrections, watch list and the last place you picked are saved only on your own device (in the browser's storage on the website, in the app's storage on iPhone). They leave only when you save or share them to a file yourself. Deleting the app, or clearing the site's data in your browser, removes them.</p>
+
+<h2>What is sent to public services</h2>
+<p>Map Room reads public records live. When you pick a place or open a layer, your device asks these services directly, and they see the request and your internet address the way any website does:</p>
+<ul>
+<li>US Census Bureau (TIGERweb): lists of states, counties and cities, and their outlines.</li>
+<li>ArcGIS Online and the government map servers it points to: map layers.</li>
+<li>Socrata open data sites: data tables.</li>
+<li>Library of Congress: historic maps.</li>
+<li>OpenStreetMap and Esri: the background street map and aerial photo.</li>
+</ul>
+<p>Each of those services has its own privacy policy. The website is hosted on GitHub Pages, and it loads its map code from the cdnjs network. The iPhone app carries that code inside it.</p>
+
+<h2>Location (iPhone app)</h2>
+<p>The app asks for your location only when you tap "Use my location". It uses it once, to ask the US Census service which county that point is in, and to show a dot on the map. Your location is not saved and is not sent to Dominares.</p>
+
+<h2>Children</h2>
+<p>Map Room is a reference tool for the general public and does not knowingly collect information from anyone, including children.</p>
+
+<h2>Contact</h2>
+<p>Questions: <a href="mailto:support@dominares.org">support@dominares.org</a>. Map Room is made by <a href="https://dominares.org">Dominares</a>. <a href="./">Back to Map Room</a>.</p>
+</main>
+</body>
+</html>
