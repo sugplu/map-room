@@ -35,6 +35,12 @@ button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 button:disabled{opacity:.5;cursor:default}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .chips button{padding:5px 10px;min-height:34px;border-radius:999px;font-size:14px}
+#kwForm{display:none;gap:6px;margin:10px 0 0}
+#kwForm.show{display:flex}
+#kwForm input{flex:1 1 auto;min-width:0;font-size:16px}
+#kwForm button{flex:0 0 auto}
+#kwClear{display:none}
+#kwForm.has #kwClear{display:block}
 .tabs{display:flex;gap:4px;flex-wrap:wrap;margin:14px 0 8px;border-bottom:1px solid var(--line);padding-bottom:8px}
 .tabs button{font-size:14px;padding:6px 10px;min-height:36px}
 .badge{display:inline-block;min-width:18px;padding:0 6px;border-radius:9px;background:var(--red);color:#fff;font-size:12px;text-align:center;margin-left:4px}
@@ -102,6 +108,7 @@ html.native #toast{bottom:calc(18px + env(safe-area-inset-bottom))}
       <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button></div>
     </div>
     <div class="chips" id="savedPlaces"></div>
+    <form id="kwForm" role="search" autocomplete="off"><input type="text" id="kw" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="Search maps by keyword" placeholder="Search by keyword: zoning, parks, hydrants"><button type="button" id="kwClear" aria-label="Clear the keyword">Clear</button><button class="primary" type="submit">Search</button></form>
     <div class="chips" id="chips"></div>
     <div class="tabs" id="tabs"></div>
     <div id="panel"><p class="note">Pick a state and a county, or press Use my location. Map Room then asks the public map services what they hold on that place, with the newest information each time you open it.</p></div>
@@ -173,7 +180,7 @@ function save(){const t=JSON.stringify(S);try{localStorage.setItem(KEY,t)}catch(
 
 /* ---------- state ---------- */
 let place=null;          // {name, base, state, stName, kind, bbox:[w,s,e,n], county}
-let topic='all', tab='live', sortNew=false;
+let topic='all', tab='live', sortNew=false, kw='';
 let countyRing=null, outline=null;
 const shown={};          // layers on the map by key
 const cache={live:null,tables:null,old:null};
@@ -251,6 +258,7 @@ function placeChanged(){cache.live=cache.tables=cache.old=null;S.last={st:place.
 /* ---------- chrome ---------- */
 function changedCount(){return Object.values(S.watch).filter(w=>w.changed).length}
 function drawChrome(){
+  $('#kwForm').classList.toggle('show',!!place);$('#kwForm').classList.toggle('has',!!kw);
   $('#chips').innerHTML=place?TOPICS.map(t=>`<button data-t="${t[0]}" class="${t[0]===topic?'on':''}">${t[1]}</button>`).join(''):'';
   const n=changedCount(),wn=Object.keys(S.watch).length;
   const T=[['live','Live maps'],['tables','Data tables'],['old','Old maps'],['offices','Offices'],['watch','Watching'+(wn?' '+wn:'')+(n?`<span class="badge">${n}</span>`:'')],['work','My work']];
@@ -259,24 +267,42 @@ function drawChrome(){
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;haptic();topic=b.dataset.t;cache.live=cache.tables=null;drawChrome();render()};
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;haptic();tab=b.dataset.tab;drawChrome();render()};
 
+/* ---------- keyword search ---------- */
+function cleanKw(v){return String(v||'').replace(/[^\p{L}\p{N}' -]/gu,' ').replace(/\s+/g,' ').trim().slice(0,60)}
+function kwWords(){return kw.split(' ').filter(w=>w.length>1&&!/^(and|or|not|the|of|for|in|map|maps)$/i.test(w))}
+function kwTerms(){return kwWords().map(x=>x.replace(/^[-']+|[-']+$/g,'')).filter(Boolean).map(x=>/[-']/.test(x)?'"'+x+'"':x)}
+function kwQuery(titleOnly){const w=kwTerms();if(!w.length)return '';return (titleOnly?'title:':'')+'('+w.join(' AND ')+')'}
+const kwStem=w=>w.toLowerCase().replace(/(ing|es|s)$/,'');
+function kwScore(title){const t=String(title||'').toLowerCase();let n=0;for(const w of kwWords()){if(t.includes(w.toLowerCase()))n+=2;else if(kwStem(w).length>2&&t.includes(kwStem(w)))n+=1}return n}
+function setKw(v){v=cleanKw(v);$('#kw').value=v;if(v===kw)return;kw=v;cache.live=cache.tables=null;
+  if(kw&&(tab==='old'||tab==='offices'||tab==='watch'||tab==='work'))tab='live';drawChrome();if(place)render()}
+$('#kwForm').onsubmit=e=>{e.preventDefault();haptic();$('#kw').blur();setKw($('#kw').value)};
+$('#kwClear').onclick=()=>{haptic();setKw('')};
+const kwNote=()=>kw?` matching "${esc(kw)}"`:'';
+
 /* ---------- searches ---------- */
-function liveQuery(){
-  const t=TOPICS.find(x=>x[0]===topic)[2];
+function liveQuery(titleOnly){
+  const t=TOPICS.find(x=>x[0]===topic)[2];const k=kwQuery(titleOnly);
   const names=place.kind==='county'?`("${place.name}" OR "County of ${place.base}" OR "${place.base} Co")`:`("${place.base}")`;
-  return names+(t?` AND (${t})`:'')+' AND (type:"Feature Service" OR type:"Map Service" OR type:"Image Service" OR type:"Web Map") AND access:public';
+  return names+(t?` AND (${t})`:'')+(k?' AND '+k:'')+' AND (type:"Feature Service" OR type:"Map Service" OR type:"Image Service" OR type:"Web Map") AND access:public';
 }
 async function searchLive(){
-  const u=`${AGOL}/search?q=${encodeURIComponent(liveQuery())}&bbox=${place.bbox.map(v=>v.toFixed(4)).join(',')}&num=60&f=json`+(sortNew?'&sortField=modified&sortOrder=desc':'');
-  const j=await getJSON(u);
+  const u=t=>`${AGOL}/search?q=${encodeURIComponent(liveQuery(t))}&bbox=${place.bbox.map(v=>v.toFixed(4)).join(',')}&num=60&f=json`+(sortNew?'&sortField=modified&sortOrder=desc':'');
+  const j=await getJSON(u());
+  if(kwQuery()&&j.total>j.results.length){ /* more matches than one page: also ask for the ones with the keyword in the title, and list those first */
+    const t=await getJSON(u(true)).catch(()=>null);const seen=new Set();
+    j.results=(t?t.results:[]).concat(j.results).filter(r=>!seen.has(r.id)&&seen.add(r.id));}
+  if(kwQuery()&&!sortNew)j.results=j.results.map((r,i)=>[kwScore(r.title),i,r]).sort((a,b)=>b[0]-a[0]||a[1]-b[1]).map(x=>x[2]);
   return {total:j.total,items:j.results.map(r=>({kind:'arcgis',id:r.id,title:r.title,type:r.type,owner:r.owner,modified:r.modified,url:https(r.url),snippet:strip(r.snippet||r.description).slice(0,220),link:'https://www.arcgis.com/home/item.html?id='+r.id}))};
 }
 async function searchTables(){
   const tp=TOPICS.find(x=>x[0]===topic);const word=topic==='all'?'':' '+(tp[3]||tp[1].split(/[ ,]/)[0].toLowerCase());
-  const j=await getJSON(`https://api.us.socrata.com/api/catalog/v1?q=${encodeURIComponent(place.base+word)}&limit=60`);
+  const j=await getJSON(`https://api.us.socrata.com/api/catalog/v1?q=${encodeURIComponent(place.base+word+(kwWords().length?' '+kwWords().join(' '):''))}&limit=60`);
   const b=place.base.toLowerCase().replace(/[^a-z]/g,''), stn=place.stName.toLowerCase();
   const items=(j.results||[]).filter(r=>{const dom=(r.metadata&&r.metadata.domain||'').toLowerCase();
       const txt=((r.resource.name||'')+' '+(r.resource.description||'')+' '+(r.resource.attribution||'')).toLowerCase();
-      const nm=(r.resource.name||'').toLowerCase();return dom.replace(/[^a-z]/g,'').includes(b)||nm.includes(place.base.toLowerCase())||(txt.includes(place.name.toLowerCase())&&txt.includes(stn))})
+      const nm=(r.resource.name||'').toLowerCase();if(!kwWords().every(w=>txt.includes(kwStem(w))))return false;
+      return dom.replace(/[^a-z]/g,'').includes(b)||nm.includes(place.base.toLowerCase())||(txt.includes(place.name.toLowerCase())&&txt.includes(stn))})
     .map(r=>({kind:'socrata',id:r.resource.id,title:r.resource.name,type:r.resource.type==='map'?'Map':'Table',owner:r.metadata.domain,modified:Date.parse(r.resource.updatedAt),snippet:strip(r.resource.description).slice(0,220),link:r.permalink||r.link,domain:r.metadata.domain}));
   return {total:items.length,items};
 }
@@ -320,23 +346,23 @@ async function render(){
   if(!place){P.innerHTML='<p class="note">Pick a state and a county first.</p>';return}
   const where=esc(place.name+', '+place.stName);
   if(tab==='offices')return renderOffices();
-  const my=place.name+topic+tab+sortNew;
+  const my=place.name+topic+tab+sortNew+kw;
   P.innerHTML=`<p class="note">Asking the public services about ${where}...</p>`;
   try{
     if(tab==='live'){
-      const r=cache.live||(cache.live=await searchLive());if(my!==place.name+topic+tab+sortNew)return;
+      const r=cache.live||(cache.live=await searchLive());if(my!==place.name+topic+tab+sortNew+kw)return;
       items={};r.items.forEach(i=>items[i.id]=i);
       const sw=S.watch['search:'+liveQuery()];
-      P.innerHTML=`<p class="note"><b>${r.total}</b> live map ${r.total===1?'layer':'layers'} for ${where}${r.total>r.items.length?' (first '+r.items.length+' shown, pick a topic to narrow)':''}.</p>
+      P.innerHTML=`<p class="note"><b>${r.total}</b> live map ${r.total===1?'layer':'layers'} for ${where}${kwNote()}${r.total>r.items.length?' (first '+r.items.length+' shown, '+(kw?'add a word':'type a keyword or pick a topic')+' to narrow)':''}.</p>
         <div class="row"><button data-act="sort">${sortNew?'Sorted: newest change first':'Sorted: best match first'}</button><button data-act="watchsearch" class="${sw?'on':''}">${sw?'Watching for new layers':'Tell me when new layers appear'}</button></div>`
         +(r.items.length?'<p class="note pro"><b>To use a layer in ArcGIS Pro:</b> copy its service address, then in ArcGIS Pro choose Map, Add Data, Data From Path, and paste. Or copy the Item ID and search for it in the Catalog pane under Portal, ArcGIS Online. The Scene Viewer button opens it in a 3D scene you can save to your own ArcGIS account.</p>':'')
-        +(r.items.map(liveCard).join('')||'<p class="note">Nothing public under that name and topic. Try "Everything", the whole county, or the Offices tab.</p>');
+        +(r.items.map(liveCard).join('')||`<p class="note">${kw?`Nothing public here matches "${esc(kw)}"${topic==='all'?'':' under this topic'}. Try a shorter or different word${topic==='all'?'':', the "Everything" topic'}, or the whole county.`:'Nothing public under that name and topic. Try "Everything", the whole county, or the Offices tab.'}</p>`);
     }else if(tab==='tables'){
-      const r=cache.tables||(cache.tables=await searchTables());if(my!==place.name+topic+tab+sortNew)return;
+      const r=cache.tables||(cache.tables=await searchTables());if(my!==place.name+topic+tab+sortNew+kw)return;
       items={};r.items.forEach(i=>items[i.id]=i);
-      P.innerHTML=`<p class="note"><b>${r.items.length}</b> open data ${r.items.length===1?'table':'tables'} that mention ${where}. These are lists such as permits, licenses and inspections published by the city, county or state.</p>`+(r.items.map(tableCard).join('')||'<p class="note">No open data tables found for this place and topic.</p>');
+      P.innerHTML=`<p class="note"><b>${r.items.length}</b> open data ${r.items.length===1?'table that mentions':'tables that mention'} ${where}${kwNote()}. These are lists such as permits, licenses and inspections published by the city, county or state.</p>`+(r.items.map(tableCard).join('')||`<p class="note">${kw?`No open data tables here match "${esc(kw)}". Try a different word.`:'No open data tables found for this place and topic.'}</p>`);
     }else if(tab==='old'){
-      const r=cache.old||(cache.old=await searchOld());if(my!==place.name+topic+tab+sortNew)return;
+      const r=cache.old||(cache.old=await searchOld());if(my!==place.name+topic+tab+sortNew+kw)return;
       P.innerHTML=`<p class="note"><b>${r.items.length}</b> historic fire insurance map ${r.items.length===1?'set':'sets'} at the Library of Congress for ${where}. These show every building, street by street, as it stood that year.</p>`
         +(r.items.map(i=>`<div class="card">${i.img?`<img class="thumb" loading="lazy" alt="" src="${esc(https(i.img))}">`:''}<h3>${esc(i.title)}</h3><div class="meta">${esc(i.date||'')} ${esc(i.desc||'')}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(i.link)}">Open the sheets</a><button data-act="share" data-u="${esc(i.link)}" data-t="${esc(i.title)}">Share</button></div></div>`).join('')||'<p class="note">No scanned sets under that name. Pick a city instead of the whole county, or try the Offices tab.</p>');
     }
@@ -550,7 +576,7 @@ $('#panel').addEventListener('click',async e=>{
   if(a==='sort'){sortNew=!sortNew;cache.live=null;render()}
   if(a==='retry')render();
   if(a==='watchsearch'){const q=liveQuery(),k='search:'+q;
-    if(S.watch[k]){delete S.watch[k]}else{S.watch[k]={kind:'search',id:q,q,bbox:place.bbox.map(v=>v.toFixed(4)).join(','),title:'New layers: '+place.name+', '+place.stName,place:place.name+', '+place.stName,topic:TOPICS.find(x=>x[0]===topic)[1],ids:[],added:Date.now()};
+    if(S.watch[k]){delete S.watch[k]}else{S.watch[k]={kind:'search',id:q,q,bbox:place.bbox.map(v=>v.toFixed(4)).join(','),title:'New layers: '+place.name+', '+place.stName,place:place.name+', '+place.stName,topic:TOPICS.find(x=>x[0]===topic)[1]+(kw?', "'+kw+'"':''),ids:[],added:Date.now()};
       try{const r=await latestOf(S.watch[k]);S.watch[k].ids=r.ids;S.watch[k].checked=Date.now()}catch(err){}}
     save();drawChrome();render()}
   if(a==='checknow'){b.textContent='Checking...';checkAll()}
@@ -654,6 +680,7 @@ window.MapRoom={goPlace,nearMe,setOnline,
   unwatch(k){delete S.watch[k];save();drawChrome();if(tab==='watch')renderWatch()},
   setTopic(t){if(TOPICS.find(x=>x[0]===t)){topic=t;cache.live=cache.tables=null;drawChrome();if(place)render()}},
   setTab(t){tab=t;drawChrome();render()},
+  setKeyword(v){setKw(v)},
   sync(){save()}};
 window.__maproom={S:()=>S,place:()=>place,shown,map};
 </script>
