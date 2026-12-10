@@ -38,6 +38,9 @@ button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 button:disabled{opacity:.5;cursor:default}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .chips button{padding:5px 10px;min-height:34px;border-radius:999px;font-size:14px}
+#addrForm{display:flex;gap:6px;margin:10px 0 0}
+#addrForm input{flex:1 1 auto;min-width:0;font-size:16px}
+#addrForm button{flex:0 0 auto}
 #kwForm{display:none;gap:6px;margin:10px 0 0}
 #kwForm.show{display:flex}
 #kwForm input{flex:1 1 auto;min-width:0;font-size:16px}
@@ -111,6 +114,7 @@ html.native #toast{bottom:calc(18px + env(safe-area-inset-bottom))}
       <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button><button id="btnSharePlace" disabled>Share this place</button></div>
     </div>
     <div class="chips" id="savedPlaces"></div>
+    <form id="addrForm" role="search" autocomplete="off" class="kwf"><input type="text" id="addr" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" aria-label="Find an address" placeholder="Find an address: 1 Civic Center Plaza, Irvine CA"><button type="submit" id="addrGo">Find</button></form>
     <form id="kwForm" role="search" autocomplete="off"><input type="text" id="kw" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="Search maps by keyword" placeholder="Search by keyword: zoning, parks, hydrants"><button type="button" id="kwClear" aria-label="Clear the keyword">Clear</button><button class="primary" type="submit">Search</button></form>
     <div class="chips" id="chips"></div>
     <div class="tabs" id="tabs"></div>
@@ -658,6 +662,12 @@ async function nearMe(){
   const b=$('#btnNear');if(b.disabled)return;b.disabled=true;const label=b.textContent;b.textContent='Finding you...';haptic();
   try{
     const pos=await getPosition();
+    await goPoint(pos);
+    haptic('ok');toast('You are in '+place.name+', '+place.stName+'. Change it if that is wrong.');
+  }catch(e){haptic('warn');toast(e.message+'.')}
+  b.disabled=false;b.textContent=label;
+}
+async function goPoint(pos){
     if(!countyShapes){const r=await fetch('data/counties.json');if(!r.ok)throw new Error('Could not open the county outlines');countyShapes=await r.json()}
     let geoid='';for(const k in countyShapes){if(inFlat(pos.lng,pos.lat,countyShapes[k])){geoid=k;break}}
     if(!geoid)throw new Error('You seem to be outside the United States. Pick the state and county by hand');
@@ -671,10 +681,24 @@ async function nearMe(){
         const f=(g.features||[]).find(f=>inRings(pos.lng,pos.lat,f.geometry.rings));if(f)hit=f.attributes.GEOID}catch(e){}
     }
     if(hit&&cities.find(c=>c.GEOID===hit)){selCity.value=hit;await loadCity(hit)}
-    haptic('ok');toast('You are in '+place.name+', '+place.stName+'. Change it if that is wrong.');
-  }catch(e){haptic('warn');toast(e.message+'.')}
-  b.disabled=false;b.textContent=label;
 }
+let addrMarker=null;
+async function findAddress(q){
+  const j=await getJSON('https://geocode.arcgis.com/arcgis/rest/services/World/GeocodeServer/findAddressCandidates?f=json&maxLocations=1&countryCode=USA&SingleLine='+encodeURIComponent(q));
+  const c=(j.candidates||[])[0];if(!c||c.score<80)throw new Error('Could not find that address. Add the city and state');
+  await goPoint({lng:c.location.x,lat:c.location.y});
+  if(addrMarker)map.removeLayer(addrMarker);
+  addrMarker=L.circleMarker([c.location.y,c.location.x],{radius:8,color:'#14213d',weight:3,fillColor:'#ffd166',fillOpacity:1}).addTo(map).bindPopup(esc(c.address));
+  map.setView([c.location.y,c.location.x],Math.max(map.getZoom(),16));addrMarker.openPopup();
+  return c.address;
+}
+$('#addrForm').onsubmit=async e=>{
+  e.preventDefault();const q=$('#addr').value.trim();if(!q)return;if(isOffline()){toast(OFFMSG+'.');return}
+  const b=$('#addrGo');b.disabled=true;haptic();
+  try{const a=await findAddress(q);haptic('ok');toast('Found '+a+'. It is in '+place.name+', '+place.stName+'.')}
+  catch(err){haptic('warn');toast(err.message+'.')}
+  b.disabled=false;
+};
 $('#btnNear').onclick=nearMe;
 
 /* ---------- online / offline ---------- */
