@@ -105,7 +105,7 @@ html.native #toast{bottom:calc(18px + env(safe-area-inset-bottom))}
       <label>State <select id="selState"></select></label>
       <label>County <select id="selCounty" disabled><option value="">Pick a state first</option></select></label>
       <label>City or town (optional) <select id="selCity" disabled><option value="">Whole county</option></select></label>
-      <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button></div>
+      <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button><button id="btnSharePlace" disabled>Share this place</button></div>
     </div>
     <div class="chips" id="savedPlaces"></div>
     <form id="kwForm" role="search" autocomplete="off"><input type="text" id="kw" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="60" aria-label="Search maps by keyword" placeholder="Search by keyword: zoning, parks, hydrants"><button type="button" id="kwClear" aria-label="Clear the keyword">Clear</button><button class="primary" type="submit">Search</button></form>
@@ -620,6 +620,7 @@ async function goPlace(t){
 function placeId(){return place?(place.city||place.geoid):''}
 function drawPlaces(){
   const id=placeId(),on=!!id&&S.places.some(p=>p.id===id),b=$('#btnSavePlace');
+  $('#btnSharePlace').disabled=!place;
   b.disabled=!place;b.textContent=on?'Saved. Tap to remove':'Save this place';b.classList.toggle('on',on);
   $('#savedPlaces').innerHTML=S.places.map(p=>`<button data-id="${esc(p.id)}" class="${p.id===id?'on':''}">${esc(p.name)}</button>`).join('');
 }
@@ -629,6 +630,11 @@ $('#btnSavePlace').onclick=()=>{
   else{S.places.push({id,name:(place.kind==='city'?place.name+', '+place.county:place.name)+', '+place.stName,st:place.state,county:place.geoid,city:place.city||'',added:Date.now()});toast('Saved. It stays on this device.');haptic('ok')}
   save();drawPlaces();if(tab==='work')renderWork();
 };
+const SITE='https://sugplu.github.io/map-room/';
+function placeLink(){return SITE+'#p='+place.state+'-'+place.geoid+(place.city?'-'+place.city:'')}
+$('#btnSharePlace').onclick=()=>{if(!place)return;haptic();shareLink('Map Room: '+(place.kind==='city'?place.name+', '+place.county:place.name)+', '+place.stName,placeLink())};
+function hashPlace(){const m=/^#p=(\d{2})-(\d{5})(?:-(\d{7}))?$/.exec(location.hash);return m?{st:m[1],county:m[2],city:m[3]||''}:null}
+window.addEventListener('hashchange',()=>{const t=hashPlace();if(t)goPlace(t)});
 $('#savedPlaces').onclick=e=>{const b=e.target.closest('button');if(!b)return;const p=S.places.find(x=>x.id===b.dataset.id);if(p){haptic();goPlace(p)}};
 
 /* ---------- use my location ----------
@@ -676,7 +682,8 @@ if(navigator.onLine===false)setOnline(false);
 /* ---------- start ---------- */
 drawChrome();drawPlaces();
 (async()=>{
-  if(S.last)await goPlace({st:S.last.st,county:S.last.county,city:S.last.city});
+  const hp=hashPlace();
+  if(hp)await goPlace(hp);else if(S.last)await goPlace({st:S.last.st,county:S.last.county,city:S.last.city});
   if(Object.keys(S.watch).length)checkAll(true);
   setInterval(()=>checkAll(true),30*60*1000);
 })();
