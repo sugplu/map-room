@@ -38,6 +38,12 @@ button.on{background:var(--ink);color:var(--paper);border-color:var(--ink)}
 button:disabled{opacity:.5;cursor:default}
 .chips{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
 .chips button{padding:5px 10px;min-height:34px;border-radius:999px;font-size:14px}
+button:focus-visible,a:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #ffd166;outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;animation:none!important;transition:none!important}}
+@media print{header,#map,.pick,#savedPlaces,#addrForm,#kwForm,#chips,.tabs,#toast,#offline,footer,.row,button,.btn{display:none!important}
+ .app{display:block!important}.side{width:auto!important;max-width:none!important;border:0!important;overflow:visible!important;height:auto!important}
+ body{background:#fff!important;color:#000!important}.card{break-inside:avoid;border:1px solid #999!important;box-shadow:none!important}a{color:#000!important}
+ #panel::before{content:attr(data-print);display:block;font:700 18px sans-serif;margin-bottom:8px}}
 #addrForm{display:flex;gap:6px;margin:10px 0 0}
 #addrForm input{flex:1 1 auto;min-width:0;font-size:16px}
 #addrForm button{flex:0 0 auto}
@@ -104,14 +110,14 @@ html.native #toast{bottom:calc(18px + env(safe-area-inset-bottom))}
   <h1>Map Room</h1>
   <small>Public maps and plan databases for a place, on one page. Made by <a href="https://dominares.org">Dominares</a>.</small>
 </header>
-<div class="app">
+<div class="app" role="main">
   <div class="side">
-    <div id="offline">You are offline. Map Room needs the internet to search. Your saved places, pins and notes are still here.</div>
+    <div id="offline" role="status">You are offline. Map Room needs the internet to search. Your saved places, pins and notes are still here.</div>
     <div class="pick">
       <label>State <select id="selState"></select></label>
       <label>County <select id="selCounty" disabled><option value="">Pick a state first</option></select></label>
       <label>City or town (optional) <select id="selCity" disabled><option value="">Whole county</option></select></label>
-      <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button><button id="btnSharePlace" disabled>Share this place</button></div>
+      <div class="row"><button id="btnNear" class="primary">Use my location</button><button id="btnSavePlace" disabled>Save this place</button><button id="btnSharePlace" disabled>Share this place</button><button id="btnPrint" disabled>Print or save as PDF</button></div>
     </div>
     <div class="chips" id="savedPlaces"></div>
     <form id="addrForm" role="search" autocomplete="off" class="kwf"><input type="text" id="addr" enterkeyhint="go" autocapitalize="off" autocorrect="off" spellcheck="false" maxlength="120" aria-label="Find an address" placeholder="Find an address: 1 Civic Center Plaza, Irvine CA"><button type="submit" id="addrGo">Find</button></form>
@@ -123,7 +129,7 @@ html.native #toast{bottom:calc(18px + env(safe-area-inset-bottom))}
   </div>
   <div id="map"></div>
 </div>
-<div id="toast"></div>
+<div id="toast" role="status" aria-live="polite"></div>
 <script>
 'use strict';
 const TIGER='https://tigerweb.geo.census.gov/arcgis/rest/services/TIGERweb/tigerWMS_Current/MapServer';
@@ -266,10 +272,10 @@ function placeChanged(){cache.live=cache.tables=cache.old=null;S.last={st:place.
 function changedCount(){return Object.values(S.watch).filter(w=>w.changed).length}
 function drawChrome(){
   $('#kwForm').classList.toggle('show',!!place);$('#kwForm').classList.toggle('has',!!kw);
-  $('#chips').innerHTML=place?TOPICS.map(t=>`<button data-t="${t[0]}" class="${t[0]===topic?'on':''}">${t[1]}</button>`).join(''):'';
+  $('#chips').innerHTML=place?TOPICS.map(t=>`<button data-t="${t[0]}" class="${t[0]===topic?'on':''}" aria-pressed="${t[0]===topic}">${t[1]}</button>`).join(''):'';
   const n=changedCount(),wn=Object.keys(S.watch).length;
   const T=[['live','Live maps'],['tables','Data tables'],['old','Old maps'],['offices','Offices'],['watch','Watching'+(wn?' '+wn:'')+(n?`<span class="badge">${n}</span>`:'')],['work','My work']];
-  $('#tabs').innerHTML=T.map(t=>`<button data-tab="${t[0]}" class="${t[0]===tab?'on':''}">${t[1]}</button>`).join('');
+  $('#tabs').innerHTML=T.map(t=>`<button data-tab="${t[0]}" class="${t[0]===tab?'on':''}" aria-pressed="${t[0]===tab}">${t[1]}</button>`).join('');
 }
 $('#chips').onclick=e=>{const b=e.target.closest('button');if(!b)return;haptic();topic=b.dataset.t;cache.live=cache.tables=null;drawChrome();render()};
 $('#tabs').onclick=e=>{const b=e.target.closest('button');if(!b)return;haptic();tab=b.dataset.tab;drawChrome();render()};
@@ -627,7 +633,7 @@ async function goPlace(t){
 function placeId(){return place?(place.city||place.geoid):''}
 function drawPlaces(){
   const id=placeId(),on=!!id&&S.places.some(p=>p.id===id),b=$('#btnSavePlace');
-  $('#btnSharePlace').disabled=!place;
+  $('#btnSharePlace').disabled=!place;$('#btnPrint').disabled=!place;
   b.disabled=!place;b.textContent=on?'Saved. Tap to remove':'Save this place';b.classList.toggle('on',on);
   $('#savedPlaces').innerHTML=S.places.map(p=>`<button data-id="${esc(p.id)}" class="${p.id===id?'on':''}">${esc(p.name)}</button>`).join('');
 }
@@ -637,6 +643,8 @@ $('#btnSavePlace').onclick=()=>{
   else{S.places.push({id,name:(place.kind==='city'?place.name+', '+place.county:place.name)+', '+place.stName,st:place.state,county:place.geoid,city:place.city||'',added:Date.now()});toast('Saved. It stays on this device.');haptic('ok')}
   save();drawPlaces();if(tab==='work')renderWork();
 };
+if(NATIVE)$('#btnPrint').style.display='none';
+$('#btnPrint').onclick=()=>{if(!place)return;haptic();$('#panel').dataset.print=document.title='Map Room: '+(place.kind==='city'?place.name+', '+place.county:place.name)+', '+place.stName;window.print();document.title='Map Room by Dominares'};
 const SITE='https://sugplu.github.io/map-room/';
 function placeLink(){return SITE+'#p='+place.state+'-'+place.geoid+(place.city?'-'+place.city:'')}
 $('#btnSharePlace').onclick=()=>{if(!place)return;haptic();shareLink('Map Room: '+(place.kind==='city'?place.name+', '+place.county:place.name)+', '+place.stName,placeLink())};
