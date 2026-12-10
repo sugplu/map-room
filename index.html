@@ -8,6 +8,9 @@
 <meta name="author" content="Dominares">
 <meta name="publisher" content="Dominares">
 <meta name="theme-color" content="#14213d">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
 <link rel="stylesheet" href="vendor/leaflet/leaflet.css">
 <script src="vendor/leaflet/leaflet.js"></script>
 <script src="vendor/esri-leaflet.js"></script>
@@ -687,6 +690,7 @@ drawChrome();drawPlaces();
   if(Object.keys(S.watch).length)checkAll(true);
   setInterval(()=>checkAll(true),30*60*1000);
 })();
+if(!NATIVE&&'serviceWorker' in navigator&&location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
 /* the app calls these; they are harmless on the plain website */
 window.MapRoom={goPlace,nearMe,setOnline,
   showPin(id){if(pinMarkers[id]){map.setView(pinMarkers[id].getLatLng(),Math.max(map.getZoom(),15));openPin(id);window.scrollTo(0,0)}},

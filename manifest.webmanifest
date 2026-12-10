@@ -1,0 +1,14 @@
+{
+  "name": "Map Room by Dominares",
+  "short_name": "Map Room",
+  "description": "Public maps and plan databases for a county or city, on one page.",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#14213d",
+  "theme_color": "#14213d",
+  "icons": [
+    {"src": "icon-192.png", "sizes": "192x192", "type": "image/png"},
+    {"src": "icon-512.png", "sizes": "512x512", "type": "image/png"}
+  ]
+}
