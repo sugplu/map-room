@@ -363,11 +363,19 @@ async function render(){
       P.innerHTML=`<p class="note"><b>${r.items.length}</b> open data ${r.items.length===1?'table that mentions':'tables that mention'} ${where}${kwNote()}. These are lists such as permits, licenses and inspections published by the city, county or state.</p>`+(r.items.map(tableCard).join('')||`<p class="note">${kw?`No open data tables here match "${esc(kw)}". Try a different word.`:'No open data tables found for this place and topic.'}</p>`);
     }else if(tab==='old'){
       const r=cache.old||(cache.old=await searchOld());if(my!==place.name+topic+tab+sortNew+kw)return;
-      P.innerHTML=`<p class="note"><b>${r.items.length}</b> historic fire insurance map ${r.items.length===1?'set':'sets'} at the Library of Congress for ${where}. These show every building, street by street, as it stood that year.</p>`
+      P.innerHTML=regionalHtml(OC_AERIALS)+`<p class="note"><b>${r.items.length}</b> historic fire insurance map ${r.items.length===1?'set':'sets'} at the Library of Congress for ${where}. These show every building, street by street, as it stood that year.</p>`
         +(r.items.map(i=>`<div class="card">${i.img?`<img class="thumb" loading="lazy" alt="" src="${esc(https(i.img))}">`:''}<h3>${esc(i.title)}</h3><div class="meta">${esc(i.date||'')} ${esc(i.desc||'')}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(i.link)}">Open the sheets</a><button data-act="share" data-u="${esc(i.link)}" data-t="${esc(i.title)}">Share</button></div></div>`).join('')||'<p class="note">No scanned sets under that name. Pick a city instead of the whole county, or try the Offices tab.</p>');
     }
   }catch(e){P.innerHTML=`<p class="err">${esc(e.message)}.</p><div class="row"><button data-act="retry">Try again</button></div>`}
 }
+const OC_AERIALS='https://www.ocgis.com/ocpw/historicalimagery/index.html',CGS_EQ='https://maps.conservation.ca.gov/cgs/informationwarehouse/eqzapp/';
+function regionalCards(){
+  const out=[];
+  if(place.geoid==='06059')out.push(['Orange County historical aerial photos','OC Public Works keeps aerial photos of the county from past decades. Pick a year and compare how the land looked then.',OC_AERIALS,'Open the aerials']);
+  if(place.state==='06')out.push(['Earthquake zones in California','The California Geological Survey maps fault zones, liquefaction zones and landslide zones. Search the address on its map.',CGS_EQ,'Open EQ Zapp']);
+  return out;
+}
+function regionalHtml(only){return regionalCards().filter(l=>!only||l[2]===only).map(l=>`<div class="card"><h3>${esc(l[0])}</h3><div class="meta">${esc(l[1])}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(l[2])}">${esc(l[3])}</a><button data-act="share" data-u="${esc(l[2])}" data-t="${esc(l[0])}">Share</button></div></div>`).join('')}
 function renderOffices(){
   const c=place.county+', '+place.stName, p=place.name+', '+place.stName;
   const g=q=>'https://www.google.com/search?q='+encodeURIComponent(q);
@@ -387,7 +395,7 @@ function renderOffices(){
    ['Data.gov','https://catalog.data.gov/dataset?q='+encodeURIComponent(p)],
   ];
   $('#panel').innerHTML=`<p class="note">Some records are not in any live service. These go straight to the office that holds them for ${esc(p)}. The first five open a web search aimed at that office.</p>`
-   +L1.map(l=>`<div class="card"><h3>${esc(l[0])}</h3><div class="meta">${esc(l[1])}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(l[2])}">Find it</a><button data-act="share" data-u="${esc(l[2])}" data-t="${esc(l[0])}">Share</button></div></div>`).join('')
+   +regionalHtml()+L1.map(l=>`<div class="card"><h3>${esc(l[0])}</h3><div class="meta">${esc(l[1])}</div><div class="row"><a class="btn" target="_blank" rel="noopener" href="${esc(l[2])}">Find it</a><button data-act="share" data-u="${esc(l[2])}" data-t="${esc(l[0])}">Share</button></div></div>`).join('')
    +'<div class="card"><h3>National archives that cover this place</h3><div class="row">'+L2.map(l=>`<a class="btn" target="_blank" rel="noopener" href="${esc(l[1])}">${esc(l[0])}</a>`).join('')+'</div></div>';
 }
 
