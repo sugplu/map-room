@@ -1,5 +1,6 @@
 // Map Room at its own address, maproom.dominares.org: the same files GitHub Pages serves, as a Worker with
-// static assets only (no code runs, nothing is stored). Deploy: npx --yes wrangler@4.160.0 deploy
+// static assets only (no code runs, nothing is stored). Deploy from a clean copy (git archive), never from
+// a folder that holds .git: see ~/Dominares/ship/go-maproom.sh
 {
   "name": "map-room",
   "compatibility_date": "2026-10-30",
