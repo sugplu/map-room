@@ -157,6 +157,15 @@ const day=t=>t?new Date(t).toLocaleDateString(undefined,{year:'numeric',month:'s
 const https=u=>String(u||'').replace(/^http:\/\//i,'https://').replace(/\/+$/,'');
 /* ---------- the iPhone app (optional): the same page runs inside the Map Room app ---------- */
 const NATIVE=!!(window.webkit&&window.webkit.messageHandlers&&window.webkit.messageHandlers.maproom);
+// Domi Buddy (the round D that opens Domi, the Dominares AI, in a panel): only at Map Room's own address,
+// maproom.dominares.org. Domi lets no other address put it in a frame, and the iPhone app stays as it is.
+// Nothing is asked of Domi until the button is tapped.
+if(!NATIVE&&location.hostname==='maproom.dominares.org'){
+  const l=document.createElement('link');l.rel='stylesheet';l.href='domi-buddy.css';document.head.appendChild(l);
+  const b=document.createElement('script');b.src='domi-buddy.js';b.dataset.app='maproom';document.head.appendChild(b);
+  // room at the end of the page, so the button never sits on its last words
+  document.addEventListener('DOMContentLoaded',()=>{document.body.style.paddingBottom='84px'});
+}
 if(NATIVE)document.documentElement.classList.add('native');
 function native(m){try{return Promise.resolve(window.webkit.messageHandlers.maproom.postMessage(m)).catch(()=>null)}catch(e){return Promise.resolve(null)}}
 function haptic(kind){if(NATIVE)native({type:'haptic',kind:kind||'tap'})}

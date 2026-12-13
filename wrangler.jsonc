@@ -1,0 +1,11 @@
+// Map Room at its own address, maproom.dominares.org: the same files GitHub Pages serves, as a Worker with
+// static assets only (no code runs, nothing is stored). Deploy: npx --yes wrangler@4.160.0 deploy
+{
+  "name": "map-room",
+  "compatibility_date": "2026-10-30",
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [{ "pattern": "maproom.dominares.org", "custom_domain": true }],
+  "assets": { "directory": ".", "html_handling": "auto-trailing-slash", "not_found_handling": "none" },
+  "observability": { "enabled": false }
+}
